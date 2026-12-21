@@ -1,0 +1,91 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EntityType {
+  customer
+  product
+  order
+}
+
+enum RunStatus {
+  success
+  partial
+  failed
+}
+
+enum LogLevel {
+  info
+  warning
+  error
+  success
+}
+
+model ConnectorConnection {
+  id                    String   @id @default(cuid())
+  name                  String
+  connectorKey          String
+  role                  String
+  credentialsCiphertext String
+  credentialsIv         String
+  credentialsTag        String
+  isActive              Boolean  @default(true)
+  lastTestedAt          DateTime?
+  lastTestSuccess       Boolean?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  sourceRules SyncRule[] @relation("SourceConnection")
+  targetRules SyncRule[] @relation("TargetConnection")
+}
+
+model SyncRule {
+  id                 String     @id @default(cuid())
+  name               String
+  entityType         EntityType
+  frequencyMinutes   Int        @default(15)
+  enabled            Boolean    @default(true)
+  fieldOverridesJson String?
+  lastSyncedAt       DateTime?
+  lastRunStatus      RunStatus?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  sourceConnectionId String
+  sourceConnection   ConnectorConnection @relation("SourceConnection", fields: [sourceConnectionId], references: [id], onDelete: Restrict)
+
+  targetConnectionId String
+  targetConnection   ConnectorConnection @relation("TargetConnection", fields: [targetConnectionId], references: [id], onDelete: Restrict)
+
+  runs SyncRun[]
+}
+
+model SyncRun {
+  id         String    @id @default(cuid())
+  ruleId     String
+  rule       SyncRule  @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  status     RunStatus
+  startedAt  DateTime
+  finishedAt DateTime
+  extracted  Int       @default(0)
+  valid      Int       @default(0)
+  invalid    Int       @default(0)
+  pushed     Int       @default(0)
+  failed     Int       @default(0)
+  logs       SyncLog[]
+}
+
+model SyncLog {
+  id            String   @id @default(cuid())
+  runId         String
+  run           SyncRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  timestamp     DateTime @default(now())
+  level         LogLevel
+  itemReference String?
+  message       String
+}
